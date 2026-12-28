@@ -74,7 +74,11 @@ type DNS struct {
 // Each worker runs a timeout-bounded upstream exchange, so 32 keeps a
 // streaming household comfortable without turning a burst into thousands of
 // goroutines.
-const udpWorkers = 32
+const (
+	udpWorkers   = 32
+	udpQueueSize = 64
+	maxTCPConns  = 64
+)
 
 // udpTask is one inbound datagram queued for the pool.
 type udpTask struct {
@@ -318,6 +322,7 @@ func truncate(resp []byte) []byte {
 }
 
 func (s *DNS) serveTCP(ctx context.Context) {
+	sem := make(chan struct{}, maxTCPConns)
 	for {
 		conn, err := s.tcpLn.Accept()
 		if err != nil {
@@ -327,7 +332,15 @@ func (s *DNS) serveTCP(ctx context.Context) {
 			s.Log.Warn("tcp accept", "err", err)
 			continue
 		}
-		go s.handleTCPConn(ctx, conn)
+		select {
+		case sem <- struct{}{}:
+			go func() {
+				defer func() { <-sem }()
+				s.handleTCPConn(ctx, conn)
+			}()
+		default:
+			_ = conn.Close()
+		}
 	}
 }
 
@@ -529,7 +542,18 @@ func (s *DNS) Handle(ctx context.Context, query []byte, client net.IP, proto str
 	}
 
 	resp, upstream, shared, err := s.group.Do(exchangeCtx, key, func() ([]byte, string, error) {
-		return pool.Exchange(exchangeCtx, outbound)
+		// Detach the shared upstream exchange from the first caller's context
+		// so a single client timing out or disconnecting does not cancel the
+		// lookup for other waiters coalesced on the same domain.
+		upCtx := context.Background()
+		var cancel context.CancelFunc
+		if timeout > 0 {
+			upCtx, cancel = context.WithTimeout(upCtx, timeout)
+		} else {
+			upCtx, cancel = context.WithCancel(upCtx)
+		}
+		defer cancel()
+		return pool.Exchange(upCtx, outbound)
 	})
 	if shared {
 		entry.Source = "coalesced"

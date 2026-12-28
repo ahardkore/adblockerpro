@@ -5,7 +5,7 @@ LDFLAGS     := -s -w -X main.version=$(VERSION) -X github.com/ahardkore/adblocke
 GOFLAGS     := -trimpath
 DIST        := dist
 
-.PHONY: all build test vet fmt run clean pi pizerow pi32 pi64 release install
+.PHONY: all build test vet fmt fmt-check run clean pi pizerow pi32 pi64 release install
 
 all: build
 
@@ -24,6 +24,14 @@ vet:
 
 fmt:
 	gofmt -l -w .
+
+## fmt-check: verify formatting matches CI without modifying files
+fmt-check:
+	@unformatted="$$(gofmt -l .)"; \
+	if [ -n "$$unformatted" ]; then \
+		echo "These files need gofmt -w:"; echo "$$unformatted"; \
+		exit 1; \
+	fi
 
 ## run: run locally on unprivileged ports (DNS 5353, dashboard 8080)
 run: build
