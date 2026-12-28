@@ -5,7 +5,7 @@ LDFLAGS     := -s -w -X main.version=$(VERSION) -X github.com/ahardkore/adblocke
 GOFLAGS     := -trimpath
 DIST        := dist
 
-.PHONY: all build test vet fmt run clean pi pi32 pi64 release install
+.PHONY: all build test vet fmt run clean pi pizerow pi32 pi64 release install
 
 all: build
 
@@ -46,6 +46,12 @@ pi:
 	mkdir -p $(DIST)
 	GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BINARY)-linux-armv6 ./cmd/adblockerpro
 	GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(CTL)-linux-armv6 ./cmd/abpctl
+
+## pizerow: Raspberry Pi Zero W bundle (ARMv6 binaries + tuned config & systemd unit)
+pizerow: pi
+	cp deploy/config.pizerow.json $(DIST)/config.pizerow.json
+	cp deploy/adblockerpro-pizerow.service $(DIST)/adblockerpro-pizerow.service
+	cp deploy/pizerow.md $(DIST)/pizerow.md
 
 ## release: build every Raspberry Pi target plus amd64
 release: pi pi32 pi64
