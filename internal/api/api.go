@@ -271,8 +271,8 @@ func (s *Server) authRequired() bool {
 	return s.Config.Web.AdminToken != "" || s.Config.Web.AdminPasswordHash != ""
 }
 
-// authenticated accepts either the machine token (header or query) or a
-// dashboard session cookie.
+// authenticated accepts either the machine token (X-API-Key or Bearer header)
+// or a dashboard session cookie.
 func (s *Server) authenticated(r *http.Request) bool {
 	if !s.authRequired() {
 		return true

@@ -305,14 +305,17 @@ func (u *Updater) UpdateAll(ctx context.Context) (int, error) {
 	u.engine.SetAllowDomains(NewDomainSet(allow))
 
 	u.mu.Lock()
-	// Preserve any sources added while the update was running.
+	// Preserve any sources added or modified while the update was running.
 	byID := map[string]Source{}
 	for _, s := range sources {
 		byID[s.ID] = s
 	}
 	for i := range u.sources {
 		if s, ok := byID[u.sources[i].ID]; ok {
-			u.sources[i] = s
+			u.sources[i].Domains = s.Domains
+			u.sources[i].Bytes = s.Bytes
+			u.sources[i].LastUpdated = s.LastUpdated
+			u.sources[i].LastError = s.LastError
 		}
 	}
 	u.lastRun = now
@@ -407,7 +410,11 @@ func (u *Updater) Run(ctx context.Context, interval time.Duration) {
 		interval = 24 * time.Hour
 	}
 	// Give the network a moment to come up after boot.
-	timer := time.NewTimer(10 * time.Second)
+	delay := 10 * time.Second
+	if u.cacheFresh(interval) {
+		delay = interval
+	}
+	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	for {
 		select {
@@ -420,4 +427,21 @@ func (u *Updater) Run(ctx context.Context, interval time.Duration) {
 			timer.Reset(interval)
 		}
 	}
+}
+
+func (u *Updater) cacheFresh(interval time.Duration) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	now := time.Now()
+	enabled := 0
+	for _, s := range u.sources {
+		if !s.Enabled {
+			continue
+		}
+		enabled++
+		if s.LastUpdated.IsZero() || now.Sub(s.LastUpdated) >= interval {
+			return false
+		}
+	}
+	return enabled > 0
 }
