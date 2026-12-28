@@ -19,11 +19,36 @@ Issues and pull requests are welcome. This project is a single static binary
 - **Keep the dashboard honest.** The UI must never show a wrong number. If
   a feature is approximate, say so on screen.
 
+## Architecture
+
+```
+DNS query (UDP/TCP)
+  └─ internal/server/dns.go      listener pool, coalescing, prefetch, stale-serving
+       ├─ internal/dnsmsg/       zero-dependency wire-format parser/builder
+       ├─ internal/devices/      per-client IP/CIDR policy & hostname registry
+       ├─ internal/blocklist/    domain set, allowlists, rules, updater
+       ├─ internal/schedule/     time-of-day filtering windows
+       ├─ internal/resolver/     LRU cache, disk persistence, UDP/DoH upstream pool
+       ├─ internal/stats/        ring-buffer query log & counters
+       └─ internal/history/      append-only daily query shards
+
+HTTP/HTTPS dashboard & API
+  └─ internal/api/               REST handlers, auth middleware, metrics, /dns-query
+       ├─ internal/auth/         PBKDF2 hashing, sessions, login throttling
+       ├─ internal/tlsutil/      self-signed certificate generation
+       └─ web/static/            embedded single-page dashboard (no build step)
+
+CLI & binaries
+  ├─ cmd/adblockerpro/           main daemon
+  └─ cmd/abpctl/                 command-line client for the HTTP API
+```
+
 ## Development loop
 
 ```bash
 make test       # unit tests, with the race detector
 make vet        # static analysis
+make fmt-check  # verify gofmt matches CI
 make run        # DNS on :5353, dashboard on :8080, no root needed
 ```
 
